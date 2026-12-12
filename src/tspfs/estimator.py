@@ -81,7 +81,7 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
         self.n_features_in_ = X_checked.shape[1]
         if self.classes_.size < 2:
             raise TSPValueError(
-                "TSPClassifier needs at least two classes; " f"got {self.classes_.size} class(es)."
+                f"TSPClassifier needs at least two classes; got {self.classes_.size} class(es)."
             )
 
         if self.classes_.size == 2:

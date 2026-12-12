@@ -349,6 +349,7 @@ feature its best pair score.
 ```python
 import numpy as np
 
+
 def rank_selected_features(clf, n_features):
     best_delta = np.full(n_features, -np.inf)
     best_gamma = np.full(n_features, -np.inf)
@@ -363,8 +364,7 @@ def rank_selected_features(clf, n_features):
         for feature_idx in (i, j):
             support[feature_idx] += 1
             if delta > best_delta[feature_idx] or (
-                delta == best_delta[feature_idx]
-                and gamma > best_gamma[feature_idx]
+                delta == best_delta[feature_idx] and gamma > best_gamma[feature_idx]
             ):
                 best_delta[feature_idx] = delta
                 best_gamma[feature_idx] = gamma
@@ -394,6 +394,7 @@ Interpret this as a reporting summary. The pair rules remain the actual model.
 ```python
 import numpy as np
 
+
 def rank_multiclass_features(clf, n_features):
     best_delta = np.full(n_features, -np.inf)
     best_gamma = np.full(n_features, -np.inf)
@@ -409,8 +410,7 @@ def rank_multiclass_features(clf, n_features):
             for feature_idx in (i, j):
                 support[feature_idx] += 1
                 if delta > best_delta[feature_idx] or (
-                    delta == best_delta[feature_idx]
-                    and gamma > best_gamma[feature_idx]
+                    delta == best_delta[feature_idx] and gamma > best_gamma[feature_idx]
                 ):
                     best_delta[feature_idx] = delta
                     best_gamma[feature_idx] = gamma

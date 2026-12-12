@@ -20,7 +20,7 @@ dependencies = [
 Repository = "https://github.com/odinokov/tsp-classifier"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.9.2", "build>=1.2"]
+dev = ["pytest>=8", "mypy>=1.10", "ruff==0.17.7", "build>=1.2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tspfs"]
