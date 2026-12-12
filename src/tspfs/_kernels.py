@@ -6,7 +6,7 @@ import numpy as np
 from numba import njit, prange
 
 
-@njit(parallel=True)  # type: ignore[untyped-decorator]  # numba @njit is untyped
+@njit(parallel=True)
 def _rank_rows_average_numba(x: np.ndarray) -> np.ndarray:
     """Average-rank each row of ``x`` independently.
 
@@ -39,7 +39,7 @@ def _rank_rows_average_numba(x: np.ndarray) -> np.ndarray:
     return ranks
 
 
-@njit(parallel=True)  # type: ignore[untyped-decorator]  # numba @njit is untyped
+@njit(parallel=True)
 def _score_pairs_numba(
     x: np.ndarray,
     ranks: np.ndarray,

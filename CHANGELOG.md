@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   max-`k` CV folds, rather than re-screening with the selected `k`.
 - OvO `decision_function()` now returns the combined vote-and-margin scores used
   by `predict()` instead of margins alone.
+- Pinned Ruff and mypy for reproducible quality checks and removed obsolete
+  Numba decorator type suppressions.
 - Reformatted and expanded the test suite.
 
 ### Fixed
