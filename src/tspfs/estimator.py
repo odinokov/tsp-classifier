@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from itertools import combinations
+from numbers import Integral
 from typing import Any, cast
 
 import numpy as np
@@ -79,7 +80,9 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
         self.classes_ = np.unique(y_checked)
         self.n_features_in_ = X_checked.shape[1]
         if self.classes_.size < 2:
-            raise TSPValueError("TSPClassifier needs at least two classes.")
+            raise TSPValueError(
+                "TSPClassifier needs at least two classes; " f"got {self.classes_.size} class(es)."
+            )
 
         if self.classes_.size == 2:
             y01 = (y_checked == self.classes_[1]).astype(np.int32)
@@ -138,12 +141,7 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
         if self.multiclass == "ovr":
             return cast(np.ndarray, self.classes_[np.argmax(self._ovr_scores(X_checked), axis=1)])
 
-        votes, margins = self._ovo_votes_and_margins(X_checked)
-        # Argmax by (votes, margin) lexicographically, ties to the lowest index.
-        # |margin| <= (C - 1) / 2, so margin / C stays in (-0.5, 0.5) and can
-        # never bridge a one-vote gap; argmax reproduces the manual tie-break.
-        combined = votes + margins / self.classes_.size
-        return cast(np.ndarray, self.classes_[np.argmax(combined, axis=1)])
+        return cast(np.ndarray, self.classes_[np.argmax(self._ovo_scores(X_checked), axis=1)])
 
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Encode ``X`` as per-pair binary votes.
@@ -173,10 +171,18 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
         if self.multiclass == "ovr":
             return self._ovr_scores(X_checked)
 
-        return self._ovo_votes_and_margins(X_checked)[1]
+        return self._ovo_scores(X_checked)
 
     def _ovr_scores(self, X: np.ndarray) -> np.ndarray:
         return np.column_stack([_positive_fraction(X, model) for model in self.estimators_])
+
+    def _ovo_scores(self, X: np.ndarray) -> np.ndarray:
+        """Combined vote-and-margin scores used by prediction and scoring."""
+        votes, margins = self._ovo_votes_and_margins(X)
+        # Argmax by (votes, margin) lexicographically, ties to the lowest index.
+        # |margin| <= (C - 1) / 2, so margin / C stays in (-0.5, 0.5) and can
+        # never bridge a one-vote gap; argmax reproduces the manual tie-break.
+        return votes + margins / self.classes_.size
 
     def _ovo_votes_and_margins(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """One-vs-one per-class integer votes and signed margins.
@@ -202,24 +208,38 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
         return votes, margins
 
     def _validate_parameters(self) -> None:
-        if self.n_pairs != "auto":
-            if not isinstance(self.n_pairs, int):
+        if isinstance(self.n_pairs, str):
+            if self.n_pairs != "auto":
                 raise TSPTypeError("n_pairs must be a positive odd integer or 'auto'.")
-            if self.n_pairs < 1 or self.n_pairs % 2 == 0:
-                raise TSPValueError("n_pairs must be a positive odd integer.")
+        elif isinstance(self.n_pairs, bool | np.bool_) or not isinstance(self.n_pairs, Integral):
+            raise TSPTypeError("n_pairs must be a positive odd integer or 'auto'.")
+        elif self.n_pairs < 1 or self.n_pairs % 2 == 0:
+            raise TSPValueError("n_pairs must be a positive odd integer.")
 
-        if not isinstance(self.max_pairs, int) or self.max_pairs < 1:
+        if isinstance(self.max_pairs, bool | np.bool_) or not isinstance(self.max_pairs, Integral):
+            raise TSPTypeError("max_pairs must be a positive integer.")
+        if self.max_pairs < 1:
             raise TSPValueError("max_pairs must be a positive integer.")
+        if not isinstance(self.multiclass, str):
+            raise TSPTypeError("multiclass must be 'ovr' or 'ovo'.")
         if self.multiclass not in {"ovr", "ovo"}:
             raise TSPValueError("multiclass must be 'ovr' or 'ovo'.")
-        if self.max_features is not None and self.max_features < 2:
-            raise TSPValueError("max_features must be at least 2, or None.")
+        if not isinstance(self.exact_pairs, bool | np.bool_):
+            raise TSPTypeError("exact_pairs must be a boolean.")
+        if self.max_features is not None:
+            if isinstance(self.max_features, bool | np.bool_) or not isinstance(
+                self.max_features, Integral
+            ):
+                raise TSPTypeError("max_features must be an integer of at least 2, or None.")
+            if self.max_features < 2:
+                raise TSPValueError("max_features must be at least 2, or None.")
 
     def _check_predict_input(self, X: np.ndarray) -> np.ndarray:
         X_checked = check_array(X, dtype=np.float64, ensure_all_finite=True)
         if X_checked.shape[1] != self.n_features_in_:
             raise TSPValueError(
-                f"X has {X_checked.shape[1]} features; expected {self.n_features_in_}."
+                f"X has {X_checked.shape[1]} features, but {type(self).__name__} "
+                f"is expecting {self.n_features_in_} features as input."
             )
         return np.ascontiguousarray(X_checked, dtype=np.float64)
 
@@ -236,7 +256,9 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
 
         max_possible = X.shape[1] // 2
         if max_possible < 1:
-            raise TSPValueError("TSPClassifier needs at least two features.")
+            raise TSPValueError(
+                f"TSPClassifier needs at least two features; got {X.shape[1]} feature(s)."
+            )
 
         if self.n_pairs == "auto":
             max_k = min(self.max_pairs, max_possible)
@@ -247,14 +269,26 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
             if counts.min() < 2:
                 raise TSPValueError("n_pairs='auto' needs at least two samples per binary class.")
             k = self._choose_k_by_cv(X, y01, max_k)
+            # CV ranks all pairs once at max_k and evaluates prefixes of that
+            # ranking. Use the same candidate set for the final fit so its
+            # selected prefix is the model that was actually validated.
+            screening_k = max_k
         else:
             k = int(self.n_pairs)
             if k > max_possible:
                 raise TSPValueError(
                     f"n_pairs={k} needs at least {2 * k} features; got {X.shape[1]}."
                 )
+            screening_k = k
 
-        return self._fit_binary_fixed(X, y01, negative_class, positive_class, k)
+        return self._fit_binary_fixed(
+            X,
+            y01,
+            negative_class,
+            positive_class,
+            k,
+            screening_k=screening_k,
+        )
 
     def _choose_k_by_cv(self, X: np.ndarray, y01: np.ndarray, max_k: int) -> int:
         k_values = np.arange(1, max_k + 1, 2, dtype=np.int32)
@@ -286,9 +320,11 @@ class TSPClassifier(ClassifierMixin, TransformerMixin, BaseEstimator):
         negative_class: Any,
         positive_class: Any,
         k: int,
+        *,
+        screening_k: int | None = None,
     ) -> _BinaryTSPModel:
         ranks = _rank_rows_average_numba(X)
-        features = self._candidate_features(ranks, y01, k)
+        features = self._candidate_features(ranks, y01, k if screening_k is None else screening_k)
         if features.size < 2 * k:
             raise TSPValueError(
                 f"Need at least {2 * k} candidate features to select {k} disjoint pairs."

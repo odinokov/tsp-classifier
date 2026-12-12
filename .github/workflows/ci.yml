@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install package and development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests
+        run: python -m pytest -q
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install package and development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Check formatting
+        run: python -m ruff format --check .
+      - name: Lint
+        run: python -m ruff check .
+      - name: Type-check
+        run: python -m mypy
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install build frontend
+        run: python -m pip install "build>=1.2"
+      - name: Build distributions
+        run: python -m build
+      - name: Install wheel
+        run: python -m pip install dist/*.whl
+      - name: Smoke-test installed wheel
+        run: |
+          python - <<'PY'
+          import numpy as np
+          from tspfs import TSPClassifier
+
+          X = np.array(
+              [
+                  [2.0, 3.0, 1.0, 4.0],
+                  [2.0, 3.0, 1.0, 4.0],
+                  [3.0, 2.0, 4.0, 1.0],
+                  [3.0, 2.0, 4.0, 1.0],
+              ]
+          )
+          y = np.array([0, 0, 1, 1])
+          clf = TSPClassifier(n_pairs=1, exact_pairs=True).fit(X, y)
+          np.testing.assert_array_equal(clf.predict(X), y)
+          np.testing.assert_array_equal(clf.pairs_, [[2, 3]])
+          PY

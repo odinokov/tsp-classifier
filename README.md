@@ -1,5 +1,6 @@
 # tspfs
 
+[![CI](https://github.com/odinokov/tsp-classifier/actions/workflows/ci.yml/badge.svg)](https://github.com/odinokov/tsp-classifier/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Typed](https://img.shields.io/badge/typed-mypy%20strict-blue)](pyproject.toml)
@@ -53,7 +54,7 @@ From GitHub:
 pip install git+https://github.com/odinokov/tsp-classifier.git
 ```
 
-For development (includes pytest and mypy):
+For development (includes test, lint, type-check, and build tools):
 
 ```bash
 pip install -e ".[dev]"
@@ -136,10 +137,13 @@ Parameters:
     `max_features=None` or `max_features >= n_features`, no screening is
     performed and all feature pairs are scored.
 - `max_features`: requested candidate-feature limit when `exact_pairs=False`.
-  An integer smaller than `n_features` enables rank-based screening. The actual
-  candidate count is `min(n_features, max(max_features, 2 * k))`, ensuring that
-  enough features remain to select `k` disjoint pairs. `None` disables screening
-  and is computationally equivalent to `exact_pairs=True`.
+  An integer smaller than `n_features` enables rank-based screening. For fixed
+  `k`, the actual candidate count is `min(n_features, max(max_features, 2 * k))`,
+  ensuring that enough features remain to select `k` disjoint pairs. With
+  `n_pairs="auto"`, screening instead uses the largest odd `k` permitted by
+  `max_pairs` and the feature count, so cross-validation and the final fit use
+  the same candidate set. `None` disables screening and is computationally
+  equivalent to `exact_pairs=True`.
 
 Learned attributes for binary models:
 
@@ -169,7 +173,7 @@ Two modes control how many feature pairs are scored:
 | Mode | Set | What happens | Use when |
 | --- | --- | --- | --- |
 | Exhaustive | `exact_pairs=True` | Scores all `p * (p - 1) / 2` pairs. `max_features` is ignored. | Moderate feature counts; you want an exact scan. |
-| Screened (fast) | `exact_pairs=False, max_features=N` | Keeps `min(p, max(N, 2 * k))` top features, then scores all pairs among them. | High-dimensional matrices. |
+| Screened (fast) | `exact_pairs=False, max_features=N` | Keeps `min(p, max(N, 2 * k))` top features for fixed `k`, then scores all pairs among them. | High-dimensional matrices. |
 
 `exact_pairs=False, max_features=None` disables screening and is identical to `exact_pairs=True`.
 
@@ -186,9 +190,11 @@ print(clf.gamma_)
 
 ### Fast Candidate-Screened Scoring
 
-The default for larger expression matrices. The model retains
+The default for larger expression matrices. For fixed `k`, the model retains
 `min(p, max(max_features, 2 * k))` candidate features, then scores every pair
-among those retained features.
+among those retained features. With `n_pairs="auto"`, `k` in this formula is the
+largest available candidate value, keeping screening consistent between the CV
+folds and final fit.
 
 ```python
 clf = TSPClassifier(
@@ -263,6 +269,8 @@ pair_vote_features = clf.transform(X_test)
 ```
 
 For `C` classes, one-vs-one trains `C * (C - 1) / 2` binary TSP models.
+OvO `decision_function(X)` returns the combined per-class vote-and-margin scores
+used by `predict(X)`, so taking the highest-scoring class matches `predict(X)`.
 
 ## Use With scikit-learn
 
@@ -555,11 +563,21 @@ For parallel fitting, create one estimator instance per worker, for example with
 
 ## Validation
 
-Check package metadata (requires the `build` package, `pip install build`):
+Install the development dependencies, then run the complete quality gate:
 
 ```bash
-python -m build --sdist
+pip install -e ".[dev]"
+python -m pytest -q
+python -m ruff format --check .
+python -m ruff check .
+python -m mypy
+python -m build
 ```
+
+The test suite includes scikit-learn's estimator contract checks. The generic
+synthetic-data accuracy and transformer dtype-preservation checks are declared
+as expected failures: fixed single-pair TSP has no generic accuracy guarantee,
+and `transform()` intentionally returns `int8` vote features.
 
 Run a direct import and prediction smoke test:
 

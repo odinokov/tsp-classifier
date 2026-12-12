@@ -18,8 +18,9 @@ venv/
 *.so
 *.dylib
 
-# personal Claude Code instructions (not shared)
+# personal assistant instructions and handoffs (not shared)
 CLAUDE.local.md
+HANDOFF.md
 .claude/
 
 # slop-detector governance config
